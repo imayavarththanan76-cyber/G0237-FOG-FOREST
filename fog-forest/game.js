@@ -292,17 +292,105 @@
     overlay.root.classList.remove("hidden");
   }
 
-  function restartGame() {
-    player.x = 90;
-    player.y = 485;
+  // Per-level configurations (Level 1 vs. denser, darker Level 2)
+  const LEVEL2_CONFIG = {
+    palette: {
+      groundBase: "#080d10",
+      groundPatch: "#0d151a",
+      pathEdge: "#14191e",
+      pathCore: "#1f2329",
+      pathDust: "#2b3038",
+      canopyDark: "#070e12",
+      canopyMid: "#0e1b22",
+      canopyLight: "#182d38",
+      fogRgb: "128, 152, 168",
+    },
+    start: { x: 65, y: 115 },
+    timeLimit: 110,
+    fogStateDuration: 7,
+    pathPoints: [
+      { x: -10, y: 115 },
+      { x: 155, y: 120 },
+      { x: 300, y: 175 },
+      { x: 245, y: 310 },
+      { x: 175, y: 445 },
+      { x: 345, y: 500 },
+      { x: 515, y: 435 },
+      { x: 560, y: 270 },
+      { x: 705, y: 215 },
+      { x: 735, y: 465 },
+    ],
+    obstacles: [
+      { type: "tree", x: 110, y: 225, radius: 18, scale: 1.05 },
+      { type: "tree", x: 195, y: 205, radius: 17, scale: 0.95 },
+      { type: "tree", x: 385, y: 110, radius: 19, scale: 1.1 },
+      { type: "tree", x: 470, y: 145, radius: 18, scale: 1.0 },
+      { type: "tree", x: 375, y: 295, radius: 19, scale: 1.1 },
+      { type: "tree", x: 445, y: 345, radius: 18, scale: 1.0 },
+      { type: "tree", x: 95, y: 365, radius: 19, scale: 1.08 },
+      { type: "tree", x: 85, y: 525, radius: 20, scale: 1.12 },
+      { type: "tree", x: 255, y: 560, radius: 18, scale: 0.95 },
+      { type: "tree", x: 475, y: 545, radius: 19, scale: 1.1 },
+      { type: "tree", x: 635, y: 385, radius: 18, scale: 1.0 },
+      { type: "tree", x: 645, y: 115, radius: 19, scale: 1.05 },
+      { type: "tree", x: 765, y: 120, radius: 18, scale: 1.0 },
+      { type: "tree", x: 775, y: 340, radius: 19, scale: 1.1 },
+      { type: "rock", x: 235, y: 145, radius: 15 },
+      { type: "rock", x: 325, y: 390, radius: 18 },
+      { type: "rock", x: 465, y: 255, radius: 17 },
+      { type: "rock", x: 615, y: 300, radius: 16 },
+      { type: "rock", x: 630, y: 500, radius: 19 },
+      { type: "rock", x: 145, y: 295, radius: 15 },
+    ],
+    landmarks: [
+      { id: "l2_signpost", name: "Broken Marker", type: "signpost", x: 165, y: 90, radius: 10, solid: true, discovered: false },
+      { id: "l2_monolith", name: "Elder Monolith", type: "monolith", x: 225, y: 425, radius: 20, solid: true, discovered: false },
+      { id: "l2_oak", name: "Cursed Oak", type: "ancient_tree", x: 525, y: 395, radius: 22, solid: true, discovered: false },
+      { id: "l2_lantern", name: "Deepwood Exit", type: "lantern_post", x: 725, y: 485, radius: 10, solid: true, discovered: false },
+    ],
+    routeObjectives: [
+      { id: "l2_signpost", hint: "Follow the cold trail east to the broken marker." },
+      { id: "l2_monolith", hint: "Wind south toward the elder monolith's glow." },
+      { id: "l2_oak", hint: "Cross east to the cursed oak in the hollow." },
+      { id: "l2_lantern", hint: "Find the deepwood exit lantern to escape!" },
+    ],
+  };
+
+  // Save Level 1 defaults so Replay Level 1 restores them cleanly
+  const LEVEL1_DEFAULTS = {
+    palette: { ...PALETTE, fogRgb: "148, 174, 164" },
+    start: { x: 90, y: 485 },
+    timeLimit: 120,
+    fogStateDuration: 9,
+    pathPoints: PATH_POINTS.map((p) => ({ ...p })),
+    obstacles: obstacles.map((o) => ({ ...o })),
+    landmarks: landmarks.map((l) => ({ ...l })),
+    routeObjectives: ROUTE_OBJECTIVES.map((r) => ({ ...r })),
+  };
+
+  function applyLevelConfig(cfg) {
+    Object.assign(PALETTE, cfg.palette);
+    PATH_POINTS.length = 0;
+    PATH_POINTS.push(...cfg.pathPoints.map((p) => ({ ...p })));
+    obstacles.length = 0;
+    obstacles.push(...cfg.obstacles.map((o) => ({ ...o })));
+    landmarks.length = 0;
+    landmarks.push(...cfg.landmarks.map((l) => ({ ...l, discovered: false })));
+    ROUTE_OBJECTIVES.length = 0;
+    ROUTE_OBJECTIVES.push(...cfg.routeObjectives.map((r) => ({ ...r })));
+
+    player.x = cfg.start.x;
+    player.y = cfg.start.y;
     player.facingX = 1;
     player.facingY = 0;
     player.isMoving = false;
     player.walkPhase = 0;
 
-    for (const lm of landmarks) {
-      lm.discovered = false;
-    }
+    fog.stateDuration = cfg.fogStateDuration;
+  }
+
+  function restartGame() {
+    applyLevelConfig(LEVEL1_DEFAULTS);
 
     navigation.currentIndex = 0;
     navigation.completedIds = [];
@@ -313,7 +401,7 @@
 
     gameState.level = 1;
     gameState.score = 0;
-    gameState.timeRemaining = 120;
+    gameState.timeRemaining = LEVEL1_DEFAULTS.timeLimit;
     gameState.timeUp = false;
     gameState.resource = null;
 
@@ -326,26 +414,17 @@
   }
 
   function startLevel2() {
-    player.x = 90;
-    player.y = 485;
-    player.facingX = 1;
-    player.facingY = 0;
-    player.isMoving = false;
-    player.walkPhase = 0;
-
-    for (const lm of landmarks) {
-      lm.discovered = false;
-    }
+    applyLevelConfig(LEVEL2_CONFIG);
 
     navigation.currentIndex = 0;
     navigation.completedIds = [];
     navigation.won = false;
     navigation.levelCompletedLock = false;
-    navigation.message = "Level 2: Denser fog ahead. Lantern oil active.";
+    navigation.message = "Level 2: Denser fog & longer trail. Watch your oil!";
     navigation.messageTimer = 4;
 
     gameState.level = 2;
-    gameState.timeRemaining = 100;
+    gameState.timeRemaining = LEVEL2_CONFIG.timeLimit;
     gameState.timeUp = false;
     gameState.resource = 100; // Enable reserved Level 2 oil indicator
 
@@ -554,8 +633,9 @@
     }
 
     // Warn if player reaches the exit before completing earlier objectives
-    const exitLandmark = getLandmarkById("forest_lantern");
-    if (exitLandmark && currentObj.id !== "forest_lantern") {
+    const exitObjective = ROUTE_OBJECTIVES[ROUTE_OBJECTIVES.length - 1];
+    const exitLandmark = exitObjective ? getLandmarkById(exitObjective.id) : null;
+    if (exitLandmark && currentObj.id !== exitObjective.id) {
       const distToExit = Math.hypot(player.x - exitLandmark.x, player.y - exitLandmark.y);
       if (distToExit < 56 && navigation.messageTimer === 0) {
         navigation.message = "Complete the earlier route landmarks first.";
