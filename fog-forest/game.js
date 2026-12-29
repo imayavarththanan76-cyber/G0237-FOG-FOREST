@@ -474,7 +474,7 @@
       const dist = Math.hypot(player.x - sw.x, player.y - sw.y);
       if (dist < 56) {
         sw.activated = true;
-        fog.boostTimer = 8;
+        fog.boostTimer = Math.max(fog.boostTimer, 8);
         fog.stateIndex = 0;
         fog.stateTimer = 0;
         gameState.score += 50;
@@ -1359,7 +1359,7 @@
     startLevel1();
 
     if (statusEl) {
-      statusEl.textContent = "Phase 11: Complete all landmarks, then reach the exit to advance to Level 2.";
+      statusEl.textContent = "Phase 15: WASD/Arrows move | E light brazier | F/Space lantern flare | R restart.";
     }
 
     if (animationFrameId) {
@@ -1368,7 +1368,7 @@
 
     lastTimestamp = 0;
     animationFrameId = window.requestAnimationFrame(gameLoop);
-    console.log("Fog Forest Phase 10 (Level 1) initialized.");
+    console.log("Fog Forest Phase 15 (Level 2 Integration) initialized.");
   }
 
   initGame();
