@@ -489,7 +489,6 @@
     fog.visionRadius = FOG_STATES[1].visionRadius;
     hideCompletionOverlay();
     updateHUD();
-    console.log("Fog Forest Level 2 loaded.");
   }
 
   function tryUseResource() {
@@ -1422,7 +1421,8 @@
     startLevel1();
 
     if (statusEl) {
-      statusEl.textContent = "Phase 15: WASD/Arrows move | E light brazier | F/Space lantern flare | R restart.";
+      statusEl.textContent =
+        "WASD / Arrows: Move  •  E: Light Brazier  •  F / Space: Lantern Flare  •  R: Restart";
     }
 
     if (animationFrameId) {
@@ -1431,7 +1431,6 @@
 
     lastTimestamp = 0;
     animationFrameId = window.requestAnimationFrame(gameLoop);
-    console.log("Fog Forest Phase 15 (Level 2 Integration) initialized.");
   }
 
   initGame();
