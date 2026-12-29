@@ -8,7 +8,15 @@
 </head>
 <body>
   <main id="game-container">
-    <h1>Fog Forest</h1>
+    <header id="hud" aria-label="Game HUD">
+      <div class="hud-item"><span class="hud-label">Level</span><strong id="hud-level">1</strong></div>
+      <div class="hud-item"><span class="hud-label">Score</span><strong id="hud-score">0</strong></div>
+      <div class="hud-item"><span class="hud-label">Time</span><strong id="hud-timer">02:00</strong></div>
+      <div class="hud-item"><span class="hud-label">Route</span><strong id="hud-progress">0 / 4</strong></div>
+      <div class="hud-item"><span class="hud-label">Visibility</span><strong id="hud-visibility">Clear</strong></div>
+      <div class="hud-item hud-reserved"><span class="hud-label">Oil (Lvl 2)</span><strong id="hud-resource">--</strong></div>
+    </header>
+    <div id="hud-hint">Hint: Follow the path to the weathered signpost.</div>
     <canvas id="game-canvas" width="800" height="600"></canvas>
     <p id="status">Loading...</p>
   </main>

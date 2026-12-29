@@ -75,6 +75,26 @@
     messageTimer: 0,
   };
 
+  // Game state tracked for HUD & progression
+  const gameState = {
+    level: 1,
+    score: 0,
+    timeRemaining: 120,
+    timeUp: false,
+    resource: null, // Reserved for Level 2 (e.g. lantern oil)
+  };
+
+  // DOM HUD elements (separate from canvas play area)
+  const hud = {
+    level: null,
+    score: null,
+    timer: null,
+    progress: null,
+    visibility: null,
+    resource: null,
+    hint: null,
+  };
+
   // Atmospheric horror palette
   const PALETTE = {
     groundBase: "#0b120f",
@@ -228,7 +248,7 @@
     if (!canvas) return;
 
     const paddingX = 32;
-    const paddingY = 96;
+    const paddingY = 156;
     const maxWidth = Math.max(320, window.innerWidth - paddingX);
     const maxHeight = Math.max(240, window.innerHeight - paddingY);
 
@@ -255,15 +275,22 @@
     navigation.message = "";
     navigation.messageTimer = 0;
 
+    gameState.level = 1;
+    gameState.score = 0;
+    gameState.timeRemaining = 120;
+    gameState.timeUp = false;
+    gameState.resource = null;
+
     fog.stateIndex = 0;
     fog.stateTimer = 0;
     fog.density = FOG_STATES[0].density;
     fog.visionRadius = FOG_STATES[0].visionRadius;
+    updateHUD();
   }
 
   function handleKeyDown(event) {
     const key = event.key.toLowerCase();
-    if (key === "r" && navigation.won) {
+    if (key === "r" && (navigation.won || gameState.timeUp)) {
       restartGame();
       return;
     }
@@ -437,13 +464,15 @@
       targetLandmark.discovered = true;
       navigation.completedIds.push(currentObj.id);
       navigation.currentIndex += 1;
+      gameState.score += 100;
 
       if (navigation.currentIndex >= ROUTE_OBJECTIVES.length) {
         navigation.won = true;
+        gameState.score += Math.floor(gameState.timeRemaining) * 5;
         navigation.message = "You escaped the Fog Forest!";
         navigation.messageTimer = 0;
       } else {
-        navigation.message = `Reached: ${targetLandmark.name}`;
+        navigation.message = `Reached: ${targetLandmark.name} (+100)`;
         navigation.messageTimer = 3.5;
       }
       return;
@@ -460,14 +489,61 @@
     }
   }
 
+  function updateTimer(deltaTime) {
+    if (navigation.won || gameState.timeUp) return;
+
+    gameState.timeRemaining = Math.max(0, gameState.timeRemaining - deltaTime);
+    if (gameState.timeRemaining === 0) {
+      gameState.timeUp = true;
+      navigation.message = "Time ran out in the Fog Forest.";
+      navigation.messageTimer = 0;
+    }
+  }
+
+  function formatTime(seconds) {
+    const total = Math.ceil(seconds);
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function updateHUD() {
+    if (!hud.level) return;
+
+    const currentState = FOG_STATES[fog.stateIndex];
+    const currentObj = ROUTE_OBJECTIVES[navigation.currentIndex];
+    const isDense = fog.density >= 0.72;
+
+    hud.level.textContent = String(gameState.level);
+    hud.score.textContent = String(gameState.score);
+    hud.timer.textContent = formatTime(gameState.timeRemaining);
+    hud.progress.textContent = `${navigation.completedIds.length} / ${ROUTE_OBJECTIVES.length}`;
+    hud.visibility.textContent = `${currentState.label} (${Math.round(fog.density * 100)}%)`;
+    hud.resource.textContent = gameState.resource === null ? "--" : String(gameState.resource);
+
+    if (hud.hint) {
+      if (navigation.won) {
+        hud.hint.textContent = "All route objectives complete! Press R to play again.";
+      } else if (gameState.timeUp) {
+        hud.hint.textContent = "Time is up! Press R to try again.";
+      } else if (currentObj) {
+        hud.hint.textContent = isDense
+          ? "Dense fog obscures your sense of direction..."
+          : `Hint: ${currentObj.hint}`;
+      }
+    }
+  }
+
   function update(deltaTime) {
     const safeDelta = Math.min(deltaTime, 0.05);
     elapsedTime += safeDelta;
-    if (!navigation.won) {
+    if (!navigation.won && !gameState.timeUp) {
       updatePlayer(safeDelta);
     }
     updateFog(safeDelta);
+    updateTimer(safeDelta);
     updateNavigation(safeDelta);
+    updateHUD();
   }
 
   function drawGround() {
@@ -879,42 +955,14 @@
   }
 
   function drawHUD() {
-    const currentState = FOG_STATES[fog.stateIndex];
-    const completedCount = navigation.completedIds.length;
-    const densityPct = Math.round(fog.density * 100);
-    const currentObj = ROUTE_OBJECTIVES[navigation.currentIndex];
-    const isDense = fog.density >= 0.72;
-
-    // Readable HUD panel rendered ABOVE the fog layer
-    ctx.fillStyle = "rgba(8, 14, 12, 0.82)";
-    ctx.strokeStyle = "#365448";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(14, 14, 300, 78, 6);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = "#dceae3";
-    ctx.font = "13px system-ui, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText(`Visibility: ${currentState.label} (${densityPct}% fog)`, 26, 36);
-    ctx.fillStyle = "#9ec4b5";
-    ctx.fillText(`Route Progress: ${completedCount} / ${ROUTE_OBJECTIVES.length}`, 26, 56);
-
-    // Short hint for the current objective only (hidden/faded in dense fog)
-    if (!navigation.won && currentObj) {
-      ctx.fillStyle = isDense ? "rgba(158, 196, 181, 0.5)" : "#d9c8a9";
-      ctx.font = "12px system-ui, sans-serif";
-      const hintText = isDense ? "Dense fog obscures your sense of direction..." : `Hint: ${currentObj.hint}`;
-      ctx.fillText(hintText, 26, 77);
-    }
-
-    // Brief status notification toast
-    if (navigation.message && !navigation.won) {
-      ctx.fillStyle = "rgba(14, 24, 20, 0.88)";
+    // Only transient toast messages & end-state overlays are drawn on the canvas;
+    // the main HUD bar sits above the canvas so it never covers gameplay objects.
+    if (navigation.message && !navigation.won && !gameState.timeUp) {
+      ctx.fillStyle = "rgba(14, 24, 20, 0.9)";
       ctx.strokeStyle = "#6c9e8a";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(GAME_WIDTH / 2 - 165, 16, 330, 32, 6);
+      ctx.roundRect(GAME_WIDTH / 2 - 175, 16, 350, 32, 6);
       ctx.fill();
       ctx.stroke();
 
@@ -924,20 +972,23 @@
       ctx.fillText(navigation.message, GAME_WIDTH / 2, 37);
     }
 
-    // Escape win overlay
-    if (navigation.won) {
-      ctx.fillStyle = "rgba(6, 12, 10, 0.72)";
+    if (navigation.won || gameState.timeUp) {
+      ctx.fillStyle = "rgba(6, 12, 10, 0.75)";
       ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-      ctx.fillStyle = "#9ec4b5";
+      ctx.fillStyle = navigation.won ? "#9ec4b5" : "#d98c7a";
       ctx.font = "34px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("You Escaped the Fog Forest", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
+      ctx.fillText(
+        navigation.won ? "You Escaped the Fog Forest" : "Lost in the Fog",
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2 - 22
+      );
 
       ctx.fillStyle = "#d8e6df";
       ctx.font = "16px system-ui, sans-serif";
       ctx.fillText(
-        `All ${ROUTE_OBJECTIVES.length} route landmarks completed. Press R to play again.`,
+        `Score: ${gameState.score} | Route: ${navigation.completedIds.length}/${ROUTE_OBJECTIVES.length} | Press R to restart`,
         GAME_WIDTH / 2,
         GAME_HEIGHT / 2 + 18
       );
@@ -983,13 +1034,23 @@
       return;
     }
 
+    hud.level = document.getElementById("hud-level");
+    hud.score = document.getElementById("hud-score");
+    hud.timer = document.getElementById("hud-timer");
+    hud.progress = document.getElementById("hud-progress");
+    hud.visibility = document.getElementById("hud-visibility");
+    hud.resource = document.getElementById("hud-resource");
+    hud.hint = document.getElementById("hud-hint");
+
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas);
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
 
+    updateHUD();
+
     if (statusEl) {
-      statusEl.textContent = "Phase 08: Follow the route hints to reach the exit lantern.";
+      statusEl.textContent = "Phase 09: External HUD active — WASD / Arrows to move, R to restart.";
     }
 
     if (animationFrameId) {
@@ -998,7 +1059,7 @@
 
     lastTimestamp = 0;
     animationFrameId = window.requestAnimationFrame(gameLoop);
-    console.log("Fog Forest Phase 08 initialized.");
+    console.log("Fog Forest Phase 09 initialized.");
   }
 
   initGame();
