@@ -165,17 +165,75 @@
     }
   }
 
-  function resolveObstacleCollisions() {
+  function getPlayerCollider(x = player.x, y = player.y) {
+    return { x, y, radius: player.radius };
+  }
+
+  function getObstacleCollider(obj) {
+    return { x: obj.x, y: obj.y, radius: obj.radius };
+  }
+
+  function isOverlapping(a, b) {
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    const minDist = a.radius + b.radius;
+    return dx * dx + dy * dy < minDist * minDist;
+  }
+
+  function clampPlayerToBounds() {
+    const margin = player.radius + 4;
+    player.x = Math.max(margin, Math.min(GAME_WIDTH - margin, player.x));
+    player.y = Math.max(margin, Math.min(GAME_HEIGHT - margin, player.y));
+  }
+
+  function resolveAxisCollision(axis) {
+    const collider = getPlayerCollider();
     for (const obj of obstacles) {
-      const dx = player.x - obj.x;
-      const dy = player.y - obj.y;
+      const obsCollider = getObstacleCollider(obj);
+      if (!isOverlapping(collider, obsCollider)) continue;
+
+      const dx = collider.x - obsCollider.x;
+      const dy = collider.y - obsCollider.y;
       const dist = Math.hypot(dx, dy);
-      const minDist = player.radius + obj.radius;
-      if (dist > 0 && dist < minDist) {
+      const minDist = collider.radius + obsCollider.radius;
+
+      if (dist === 0) {
+        if (axis === "x") player.x += minDist;
+        else player.y += minDist;
+      } else {
         const push = minDist - dist;
-        player.x += (dx / dist) * push;
-        player.y += (dy / dist) * push;
+        if (axis === "x") {
+          player.x += (dx / dist) * push;
+        } else {
+          player.y += (dy / dist) * push;
+        }
       }
+
+      collider.x = player.x;
+      collider.y = player.y;
+    }
+  }
+
+  function resolveCornerOverlaps() {
+    // Iterative pass prevents getting stuck between two obstacles or near canvas edges
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (const obj of obstacles) {
+        const obsCollider = getObstacleCollider(obj);
+        const dx = player.x - obsCollider.x;
+        const dy = player.y - obsCollider.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = player.radius + obsCollider.radius;
+
+        if (dist > 0 && dist < minDist) {
+          const push = minDist - dist;
+          player.x += (dx / dist) * push;
+          player.y += (dy / dist) * push;
+          moved = true;
+        }
+      }
+      clampPlayerToBounds();
+      if (!moved) break;
     }
   }
 
@@ -193,8 +251,19 @@
       moveX /= length;
       moveY /= length;
 
+      // Test horizontal movement and collision first (allows sliding along obstacle edges)
       player.x += moveX * player.speed * deltaTime;
+      clampPlayerToBounds();
+      resolveAxisCollision("x");
+
+      // Test vertical movement and collision separately
       player.y += moveY * player.speed * deltaTime;
+      clampPlayerToBounds();
+      resolveAxisCollision("y");
+
+      // Final corner / boundary safety pass
+      resolveCornerOverlaps();
+
       player.facingX = moveX;
       player.facingY = moveY;
       player.isMoving = true;
@@ -203,13 +272,6 @@
       player.isMoving = false;
       player.walkPhase = 0;
     }
-
-    // Keep player inside the playable canvas area
-    const margin = player.radius + 4;
-    player.x = Math.max(margin, Math.min(GAME_WIDTH - margin, player.x));
-    player.y = Math.max(margin, Math.min(GAME_HEIGHT - margin, player.y));
-
-    resolveObstacleCollisions();
   }
 
   function update(deltaTime) {
@@ -537,7 +599,7 @@
     window.addEventListener("keyup", handleKeyUp);
 
     if (statusEl) {
-      statusEl.textContent = "Phase 04: Use WASD or Arrow keys to move.";
+      statusEl.textContent = "Phase 05: Solid collisions active — use WASD or Arrow keys.";
     }
 
     if (animationFrameId) {
@@ -546,7 +608,7 @@
 
     lastTimestamp = 0;
     animationFrameId = window.requestAnimationFrame(gameLoop);
-    console.log("Fog Forest Phase 04 initialized.");
+    console.log("Fog Forest Phase 05 initialized.");
   }
 
   initGame();
