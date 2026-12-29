@@ -9,6 +9,26 @@
   let elapsedTime = 0;
   let animationFrameId = null;
 
+  // Player state (starts on the bottom-left walking path)
+  const player = {
+    x: 90,
+    y: 485,
+    radius: 14,
+    speed: 145,
+    facingX: 1,
+    facingY: 0,
+    isMoving: false,
+    walkPhase: 0,
+  };
+
+  // Active keyboard input state
+  const keys = {
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+  };
+
   // Atmospheric horror palette
   const PALETTE = {
     groundBase: "#0b120f",
@@ -115,8 +135,87 @@
     canvas.style.height = `${Math.floor(GAME_HEIGHT * scale)}px`;
   }
 
+  function handleKeyDown(event) {
+    const key = event.key.toLowerCase();
+    if (key === "w" || event.key === "ArrowUp") {
+      keys.up = true;
+      event.preventDefault();
+    } else if (key === "s" || event.key === "ArrowDown") {
+      keys.down = true;
+      event.preventDefault();
+    } else if (key === "a" || event.key === "ArrowLeft") {
+      keys.left = true;
+      event.preventDefault();
+    } else if (key === "d" || event.key === "ArrowRight") {
+      keys.right = true;
+      event.preventDefault();
+    }
+  }
+
+  function handleKeyUp(event) {
+    const key = event.key.toLowerCase();
+    if (key === "w" || event.key === "ArrowUp") {
+      keys.up = false;
+    } else if (key === "s" || event.key === "ArrowDown") {
+      keys.down = false;
+    } else if (key === "a" || event.key === "ArrowLeft") {
+      keys.left = false;
+    } else if (key === "d" || event.key === "ArrowRight") {
+      keys.right = false;
+    }
+  }
+
+  function resolveObstacleCollisions() {
+    for (const obj of obstacles) {
+      const dx = player.x - obj.x;
+      const dy = player.y - obj.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = player.radius + obj.radius;
+      if (dist > 0 && dist < minDist) {
+        const push = minDist - dist;
+        player.x += (dx / dist) * push;
+        player.y += (dy / dist) * push;
+      }
+    }
+  }
+
+  function updatePlayer(deltaTime) {
+    let moveX = 0;
+    let moveY = 0;
+
+    if (keys.left) moveX -= 1;
+    if (keys.right) moveX += 1;
+    if (keys.up) moveY -= 1;
+    if (keys.down) moveY += 1;
+
+    if (moveX !== 0 || moveY !== 0) {
+      const length = Math.hypot(moveX, moveY);
+      moveX /= length;
+      moveY /= length;
+
+      player.x += moveX * player.speed * deltaTime;
+      player.y += moveY * player.speed * deltaTime;
+      player.facingX = moveX;
+      player.facingY = moveY;
+      player.isMoving = true;
+      player.walkPhase += deltaTime * 11;
+    } else {
+      player.isMoving = false;
+      player.walkPhase = 0;
+    }
+
+    // Keep player inside the playable canvas area
+    const margin = player.radius + 4;
+    player.x = Math.max(margin, Math.min(GAME_WIDTH - margin, player.x));
+    player.y = Math.max(margin, Math.min(GAME_HEIGHT - margin, player.y));
+
+    resolveObstacleCollisions();
+  }
+
   function update(deltaTime) {
-    elapsedTime += deltaTime;
+    const safeDelta = Math.min(deltaTime, 0.05);
+    elapsedTime += safeDelta;
+    updatePlayer(safeDelta);
   }
 
   function drawGround() {
@@ -288,14 +387,83 @@
     ctx.fill();
   }
 
-  function drawObstacles() {
-    // Sort by y position for consistent depth overlap
-    const sorted = [...obstacles].sort((a, b) => a.y - b.y);
-    for (const obj of sorted) {
-      if (obj.type === "tree") {
-        drawTree(obj);
-      } else if (obj.type === "rock") {
-        drawRock(obj);
+  function drawPlayer() {
+    const x = player.x;
+    const y = player.y;
+    const bob = player.isMoving ? Math.sin(player.walkPhase) * 2.5 : 0;
+    const step = player.isMoving ? Math.sin(player.walkPhase) * 4.5 : 0;
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 6, 12, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Boots / walking legs
+    ctx.fillStyle = "#1c1f22";
+    ctx.fillRect(x - 6, y - 4 + step * 0.4, 4, 8);
+    ctx.fillRect(x + 2, y - 4 - step * 0.4, 4, 8);
+
+    // Dark cloak / torso
+    ctx.fillStyle = "#2b423c";
+    ctx.beginPath();
+    ctx.moveTo(x - 9, y - 3 + bob);
+    ctx.lineTo(x + 9, y - 3 + bob);
+    ctx.lineTo(x + 6, y - 18 + bob);
+    ctx.lineTo(x - 6, y - 18 + bob);
+    ctx.closePath();
+    ctx.fill();
+
+    // Head / hood
+    ctx.fillStyle = "#c9b59e";
+    ctx.beginPath();
+    ctx.arc(x, y - 22 + bob, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#1d2d28";
+    ctx.beginPath();
+    ctx.arc(x, y - 24 + bob, 7, Math.PI, 0);
+    ctx.fill();
+
+    // Directional eyes so facing is clear
+    const lookX = player.facingX * 2.2;
+    const lookY = player.facingY * 1.2;
+    ctx.fillStyle = "#121816";
+    ctx.fillRect(x - 2.5 + lookX, y - 22.5 + bob + lookY, 1.8, 2);
+    ctx.fillRect(x + 1 + lookX, y - 22.5 + bob + lookY, 1.8, 2);
+
+    // Small lantern held in front
+    const lanternX = x + player.facingX * 12;
+    const lanternY = y - 10 + bob + player.facingY * 4;
+    const glow = ctx.createRadialGradient(lanternX, lanternY, 1, lanternX, lanternY, 26);
+    glow.addColorStop(0, "rgba(255, 214, 138, 0.45)");
+    glow.addColorStop(1, "rgba(255, 214, 138, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(lanternX, lanternY, 26, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffd68a";
+    ctx.beginPath();
+    ctx.arc(lanternX, lanternY, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawWorldEntities() {
+    // Depth-sort obstacles and player together by y position
+    const entities = [
+      ...obstacles.map((obj) => ({ kind: obj.type, y: obj.y, data: obj })),
+      { kind: "player", y: player.y, data: player },
+    ];
+    entities.sort((a, b) => a.y - b.y);
+
+    for (const entity of entities) {
+      if (entity.kind === "tree") {
+        drawTree(entity.data);
+      } else if (entity.kind === "rock") {
+        drawRock(entity.data);
+      } else if (entity.kind === "player") {
+        drawPlayer();
       }
     }
   }
@@ -331,7 +499,7 @@
     drawGround();
     drawPath();
     drawGroundDecorations();
-    drawObstacles();
+    drawWorldEntities();
     drawFogOverlay();
   }
 
@@ -365,9 +533,11 @@
 
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas);
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
 
     if (statusEl) {
-      statusEl.textContent = "Phase 03: Dark forest environment loaded.";
+      statusEl.textContent = "Phase 04: Use WASD or Arrow keys to move.";
     }
 
     if (animationFrameId) {
@@ -376,7 +546,7 @@
 
     lastTimestamp = 0;
     animationFrameId = window.requestAnimationFrame(gameLoop);
-    console.log("Fog Forest Phase 03 initialized.");
+    console.log("Fog Forest Phase 04 initialized.");
   }
 
   initGame();
