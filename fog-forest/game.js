@@ -122,6 +122,62 @@
     { type: "rock", x: 145, y: 560, radius: 22 },
   ];
 
+  // Distinctive landmarks stored with IDs and fixed world coordinates
+  // Prepared for reference by the navigation system
+  const landmarks = [
+    {
+      id: "trail_signpost",
+      name: "Old Signpost",
+      type: "signpost",
+      x: 185,
+      y: 425,
+      radius: 10,
+      solid: true,
+      discovered: false,
+    },
+    {
+      id: "moss_monolith",
+      name: "Rune Monolith",
+      type: "monolith",
+      x: 400,
+      y: 245,
+      radius: 20,
+      solid: true,
+      discovered: false,
+    },
+    {
+      id: "hollow_oak",
+      name: "Hollow Oak",
+      type: "ancient_tree",
+      x: 525,
+      y: 295,
+      radius: 22,
+      solid: true,
+      discovered: false,
+    },
+    {
+      id: "forest_lantern",
+      name: "Exit Lantern",
+      type: "lantern_post",
+      x: 705,
+      y: 195,
+      radius: 10,
+      solid: true,
+      discovered: false,
+    },
+  ];
+
+  function getLandmarkById(id) {
+    return landmarks.find((lm) => lm.id === id) || null;
+  }
+
+  function getSolidObstacles() {
+    return [
+      ...obstacles,
+      ...landmarks.filter((lm) => lm.solid),
+    ];
+  }
+
   function resizeCanvas() {
     if (!canvas) return;
 
@@ -188,7 +244,7 @@
 
   function resolveAxisCollision(axis) {
     const collider = getPlayerCollider();
-    for (const obj of obstacles) {
+    for (const obj of getSolidObstacles()) {
       const obsCollider = getObstacleCollider(obj);
       if (!isOverlapping(collider, obsCollider)) continue;
 
@@ -216,9 +272,10 @@
 
   function resolveCornerOverlaps() {
     // Iterative pass prevents getting stuck between two obstacles or near canvas edges
+    const solids = getSolidObstacles();
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
-      for (const obj of obstacles) {
+      for (const obj of solids) {
         const obsCollider = getObstacleCollider(obj);
         const dx = player.x - obsCollider.x;
         const dy = player.y - obsCollider.y;
@@ -511,10 +568,122 @@
     ctx.fill();
   }
 
+  function drawLandmark(lm) {
+    const { x, y, type } = lm;
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 6, lm.radius * 1.35, lm.radius * 0.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (type === "signpost") {
+      // Wooden post + pointing arrow board
+      ctx.fillStyle = "#3e2e22";
+      ctx.fillRect(x - 3, y - 34, 6, 38);
+      ctx.fillStyle = "#5c4634";
+      ctx.beginPath();
+      ctx.moveTo(x - 16, y - 28);
+      ctx.lineTo(x + 12, y - 28);
+      ctx.lineTo(x + 20, y - 23);
+      ctx.lineTo(x + 12, y - 18);
+      ctx.lineTo(x - 16, y - 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#d9c8a9";
+      ctx.fillRect(x - 10, y - 24, 18, 2);
+    } else if (type === "monolith") {
+      // Tall rune-carved stone monolith with faint cyan glow
+      const glow = ctx.createRadialGradient(x, y - 24, 4, x, y - 24, 34);
+      glow.addColorStop(0, "rgba(120, 210, 195, 0.25)");
+      glow.addColorStop(1, "rgba(120, 210, 195, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y - 24, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#2b3336";
+      ctx.beginPath();
+      ctx.moveTo(x - 16, y + 4);
+      ctx.lineTo(x - 13, y - 42);
+      ctx.lineTo(x, y - 54);
+      ctx.lineTo(x + 13, y - 40);
+      ctx.lineTo(x + 16, y + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing carved rune
+      ctx.strokeStyle = "#78d2c3";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 40);
+      ctx.lineTo(x, y - 16);
+      ctx.moveTo(x - 6, y - 30);
+      ctx.lineTo(x + 6, y - 24);
+      ctx.stroke();
+    } else if (type === "ancient_tree") {
+      // Distinctive pale-bark Hollow Oak
+      ctx.fillStyle = "#3a3531";
+      ctx.fillRect(x - 12, y - 44, 24, 48);
+      ctx.fillStyle = "#524b45";
+      ctx.fillRect(x - 7, y - 42, 7, 42);
+
+      // Hollow opening
+      ctx.fillStyle = "#0e1312";
+      ctx.beginPath();
+      ctx.ellipse(x + 2, y - 18, 5, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pale mist-tinted canopy
+      ctx.fillStyle = "#162d27";
+      ctx.beginPath();
+      ctx.arc(x - 20, y - 52, 28, 0, Math.PI * 2);
+      ctx.arc(x + 22, y - 50, 26, 0, Math.PI * 2);
+      ctx.arc(x, y - 72, 32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#2b4f45";
+      ctx.beginPath();
+      ctx.arc(x - 6, y - 74, 15, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (type === "lantern_post") {
+      // Tall wrought-iron lantern post with warm beacon light
+      const pulse = 0.88 + Math.sin(elapsedTime * 4) * 0.12;
+      const glow = ctx.createRadialGradient(x + 12, y - 34, 2, x + 12, y - 34, 48 * pulse);
+      glow.addColorStop(0, "rgba(255, 200, 110, 0.5)");
+      glow.addColorStop(1, "rgba(255, 200, 110, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x + 12, y - 34, 48 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#222629";
+      ctx.fillRect(x - 3, y - 48, 6, 52);
+      ctx.fillRect(x - 3, y - 48, 18, 4);
+      ctx.fillRect(x + 11, y - 44, 2, 8);
+
+      ctx.fillStyle = "#ffd27d";
+      ctx.fillRect(x + 8, y - 36, 8, 10);
+      ctx.strokeStyle = "#1c2023";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 8, y - 36, 8, 10);
+    }
+
+    // Subtle name label when player is near a landmark
+    const dist = Math.hypot(player.x - x, player.y - y);
+    if (dist < 85) {
+      lm.discovered = true;
+      ctx.fillStyle = "rgba(216, 230, 223, 0.9)";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(lm.name, x, y - (type === "ancient_tree" ? 108 : 62));
+    }
+  }
+
   function drawWorldEntities() {
-    // Depth-sort obstacles and player together by y position
+    // Depth-sort obstacles, landmarks, and player together by y position
     const entities = [
       ...obstacles.map((obj) => ({ kind: obj.type, y: obj.y, data: obj })),
+      ...landmarks.map((lm) => ({ kind: "landmark", y: lm.y, data: lm })),
       { kind: "player", y: player.y, data: player },
     ];
     entities.sort((a, b) => a.y - b.y);
@@ -524,6 +693,8 @@
         drawTree(entity.data);
       } else if (entity.kind === "rock") {
         drawRock(entity.data);
+      } else if (entity.kind === "landmark") {
+        drawLandmark(entity.data);
       } else if (entity.kind === "player") {
         drawPlayer();
       }
@@ -599,7 +770,7 @@
     window.addEventListener("keyup", handleKeyUp);
 
     if (statusEl) {
-      statusEl.textContent = "Phase 05: Solid collisions active — use WASD or Arrow keys.";
+      statusEl.textContent = "Phase 06: Landmarks placed along the route — explore with WASD / Arrows.";
     }
 
     if (animationFrameId) {
@@ -608,7 +779,7 @@
 
     lastTimestamp = 0;
     animationFrameId = window.requestAnimationFrame(gameLoop);
-    console.log("Fog Forest Phase 05 initialized.");
+    console.log("Fog Forest Phase 06 initialized. Landmarks:", landmarks.map((l) => l.id));
   }
 
   initGame();
