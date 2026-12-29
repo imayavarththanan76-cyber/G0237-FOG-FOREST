@@ -281,20 +281,45 @@
     }
   }
 
-  function showCompletionOverlay() {
+  function showResultOverlay(isWin, reasonText) {
     if (!overlay.root) return;
-    overlay.title.textContent = `Level ${gameState.level} Complete!`;
+    overlay.title.textContent = isWin
+      ? `Level ${gameState.level} Complete!`
+      : `Level ${gameState.level} Failed`;
+    overlay.title.style.color = isWin ? "#9ec4b5" : "#d98c7a";
     overlay.summary.textContent =
-      gameState.level === 1
-        ? "All Level 1 landmarks reached. Ready for deeper fog?"
-        : "You completed Level 2!";
+      reasonText ||
+      (isWin
+        ? gameState.level === 1
+          ? "All Level 1 landmarks reached. Ready for deeper fog?"
+          : "You escaped the Deepwood Fog Forest!"
+        : "Lost in the fog. Try again.");
     overlay.landmarks.textContent = `${navigation.completedIds.length} / ${ROUTE_OBJECTIVES.length}`;
     overlay.time.textContent = formatTime(gameState.timeRemaining);
     overlay.score.textContent = String(gameState.score);
     if (overlay.continueBtn) {
-      overlay.continueBtn.style.display = gameState.level === 1 ? "inline-block" : "none";
+      overlay.continueBtn.style.display = isWin && gameState.level === 1 ? "inline-block" : "none";
+    }
+    if (overlay.replayBtn) {
+      overlay.replayBtn.textContent = isWin
+        ? `Replay Level ${gameState.level}`
+        : `Retry Level ${gameState.level}`;
     }
     overlay.root.classList.remove("hidden");
+  }
+
+  function showCompletionOverlay() {
+    showResultOverlay(true);
+  }
+
+  function triggerLevelLoss(reason) {
+    if (navigation.levelCompletedLock || navigation.won || gameState.timeUp) return;
+    navigation.levelCompletedLock = true;
+    gameState.timeUp = true;
+    navigation.message = "";
+    navigation.messageTimer = 0;
+    updateHUD();
+    showResultOverlay(false, reason);
   }
 
   // Per-level configurations (Level 1 vs. denser, darker Level 2)
@@ -710,13 +735,15 @@
   }
 
   function updateTimer(deltaTime) {
-    if (navigation.won || gameState.timeUp) return;
+    if (navigation.levelCompletedLock || navigation.won || gameState.timeUp) return;
 
     gameState.timeRemaining = Math.max(0, gameState.timeRemaining - deltaTime);
     if (gameState.timeRemaining === 0) {
-      gameState.timeUp = true;
-      navigation.message = "Time ran out in the Fog Forest.";
-      navigation.messageTimer = 0;
+      const reason =
+        gameState.level === 2 && gameState.resource === 0
+          ? "Time ran out and your lantern oil was completely exhausted."
+          : "Time ran out in the Fog Forest.";
+      triggerLevelLoss(reason);
     }
   }
 
@@ -1348,7 +1375,13 @@
       overlay.continueBtn.addEventListener("click", startLevel2);
     }
     if (overlay.replayBtn) {
-      overlay.replayBtn.addEventListener("click", startLevel1);
+      overlay.replayBtn.addEventListener("click", () => {
+        if (gameState.level === 2) {
+          startLevel2();
+        } else {
+          startLevel1();
+        }
+      });
     }
 
     resizeCanvas();
