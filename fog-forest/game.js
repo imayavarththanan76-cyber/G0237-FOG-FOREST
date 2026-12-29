@@ -86,7 +86,8 @@
     score: 0,
     timeRemaining: 120,
     timeUp: false,
-    resource: null, // Reserved for Level 2 (e.g. lantern oil)
+    resource: null, // Reserved for Level 2 (lantern oil charges)
+    maxResource: 3, // Strict cap for Level 2
   };
 
   // DOM HUD elements (separate from canvas play area)
@@ -438,7 +439,7 @@
     gameState.level = 2;
     gameState.timeRemaining = LEVEL2_CONFIG.timeLimit;
     gameState.timeUp = false;
-    gameState.resource = 100; // Enable reserved Level 2 oil indicator
+    gameState.resource = gameState.maxResource; // Start Level 2 with 3 / 3 oil charges
 
     fog.stateIndex = 1; // Start in Misty fog for Level 2
     fog.stateTimer = 0;
@@ -448,6 +449,21 @@
     hideCompletionOverlay();
     updateHUD();
     console.log("Fog Forest Level 2 loaded.");
+  }
+
+  function tryUseResource() {
+    if (gameState.level !== 2 || navigation.won || gameState.timeUp) return;
+    if (gameState.resource === null || gameState.resource <= 0) {
+      navigation.message = "Out of lantern oil!";
+      navigation.messageTimer = 2.5;
+      return;
+    }
+
+    gameState.resource = Math.max(0, gameState.resource - 1);
+    fog.boostTimer = Math.max(fog.boostTimer, 4);
+    navigation.message = `Lantern flare used! (${gameState.resource}/${gameState.maxResource} left)`;
+    navigation.messageTimer = 2.5;
+    updateHUD();
   }
 
   function tryActivateSwitch() {
@@ -473,6 +489,11 @@
     const key = event.key.toLowerCase();
     if (key === "e") {
       tryActivateSwitch();
+      return;
+    }
+    if (key === "f" || event.code === "Space") {
+      event.preventDefault();
+      tryUseResource();
       return;
     }
     if (key === "r" && (navigation.won || gameState.timeUp)) {
@@ -718,7 +739,8 @@
     hud.timer.textContent = formatTime(gameState.timeRemaining);
     hud.progress.textContent = `${navigation.completedIds.length} / ${ROUTE_OBJECTIVES.length}`;
     hud.visibility.textContent = `${currentState.label} (${Math.round(fog.density * 100)}%)`;
-    hud.resource.textContent = gameState.resource === null ? "--" : String(gameState.resource);
+    hud.resource.textContent =
+      gameState.resource === null ? "--" : `${gameState.resource} / ${gameState.maxResource}`;
 
     if (hud.hint) {
       if (navigation.won) {
