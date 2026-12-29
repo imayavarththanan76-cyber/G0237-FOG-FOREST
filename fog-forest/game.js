@@ -433,6 +433,12 @@
     player.isMoving = false;
     player.walkPhase = 0;
 
+    // Clear held movement keys so restart never carries stuck input
+    keys.up = false;
+    keys.down = false;
+    keys.left = false;
+    keys.right = false;
+
     fog.stateDuration = cfg.fogStateDuration;
   }
 
@@ -1389,6 +1395,17 @@
     }
     if (overlay.replayBtn) {
       overlay.replayBtn.addEventListener("click", () => {
+        if (gameState.level === 2) {
+          startLevel2();
+        } else {
+          startLevel1();
+        }
+      });
+    }
+
+    const hudRestartBtn = document.getElementById("hud-restart-btn");
+    if (hudRestartBtn) {
+      hudRestartBtn.addEventListener("click", () => {
         if (gameState.level === 2) {
           startLevel2();
         } else {

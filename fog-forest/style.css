@@ -70,6 +70,21 @@ body {
   color: #8fa39b;
 }
 
+#hud-restart-btn {
+  padding: 6px 12px;
+  background-color: #1f352c;
+  color: #cfe3da;
+  border: 1px solid #355448;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#hud-restart-btn:hover {
+  background-color: #2c4a3e;
+}
+
 #hud-hint {
   width: 100%;
   max-width: 800px;
