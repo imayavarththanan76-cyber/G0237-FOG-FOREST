@@ -877,6 +877,18 @@
       ctx.strokeRect(x + 8, y - 36, 8, 10);
     }
 
+    // Highlight the exit landmark once all earlier route objectives are complete
+    if (
+      type === "lantern_post" &&
+      navigation.currentIndex === ROUTE_OBJECTIVES.length - 1 &&
+      !navigation.won
+    ) {
+      ctx.fillStyle = "#ffd27d";
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("EXIT", x, y - 56);
+    }
+
     // Subtle name label when player is near a landmark
     const dist = Math.hypot(player.x - x, player.y - y);
     if (dist < 85) {
@@ -884,7 +896,7 @@
       ctx.fillStyle = "rgba(216, 230, 223, 0.9)";
       ctx.font = "12px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(lm.name, x, y - (type === "ancient_tree" ? 108 : 62));
+      ctx.fillText(lm.name, x, y - (type === "ancient_tree" ? 108 : 68));
     }
   }
 
@@ -1016,6 +1028,12 @@
     animationFrameId = window.requestAnimationFrame(gameLoop);
   }
 
+  function startLevel1() {
+    restartGame();
+    navigation.message = "Level 1: Follow the trail landmarks to the exit lantern.";
+    navigation.messageTimer = 4;
+  }
+
   function initGame() {
     canvas = document.getElementById("game-canvas");
     statusEl = document.getElementById("status");
@@ -1047,10 +1065,10 @@
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
 
-    updateHUD();
+    startLevel1();
 
     if (statusEl) {
-      statusEl.textContent = "Phase 09: External HUD active — WASD / Arrows to move, R to restart.";
+      statusEl.textContent = "Phase 10: Level 1 ready — WASD / Arrows to move, R to restart.";
     }
 
     if (animationFrameId) {
@@ -1059,7 +1077,7 @@
 
     lastTimestamp = 0;
     animationFrameId = window.requestAnimationFrame(gameLoop);
-    console.log("Fog Forest Phase 09 initialized.");
+    console.log("Fog Forest Phase 10 (Level 1) initialized.");
   }
 
   initGame();
