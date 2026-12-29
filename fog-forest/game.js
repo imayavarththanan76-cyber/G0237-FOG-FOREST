@@ -47,6 +47,34 @@
     transitionSpeed: 0.85,
   };
 
+  // Ordered navigation route (start -> intermediate objectives -> exit)
+  const ROUTE_OBJECTIVES = [
+    {
+      id: "trail_signpost",
+      hint: "Follow the path to the weathered signpost.",
+    },
+    {
+      id: "moss_monolith",
+      hint: "Look for a faint cyan glow off the trail.",
+    },
+    {
+      id: "hollow_oak",
+      hint: "Seek the pale ancient oak deeper in the mist.",
+    },
+    {
+      id: "forest_lantern",
+      hint: "Reach the warm lantern beacon to escape.",
+    },
+  ];
+
+  const navigation = {
+    currentIndex: 0,
+    completedIds: [],
+    won: false,
+    message: "",
+    messageTimer: 0,
+  };
+
   // Atmospheric horror palette
   const PALETTE = {
     groundBase: "#0b120f",
@@ -209,8 +237,36 @@
     canvas.style.height = `${Math.floor(GAME_HEIGHT * scale)}px`;
   }
 
+  function restartGame() {
+    player.x = 90;
+    player.y = 485;
+    player.facingX = 1;
+    player.facingY = 0;
+    player.isMoving = false;
+    player.walkPhase = 0;
+
+    for (const lm of landmarks) {
+      lm.discovered = false;
+    }
+
+    navigation.currentIndex = 0;
+    navigation.completedIds = [];
+    navigation.won = false;
+    navigation.message = "";
+    navigation.messageTimer = 0;
+
+    fog.stateIndex = 0;
+    fog.stateTimer = 0;
+    fog.density = FOG_STATES[0].density;
+    fog.visionRadius = FOG_STATES[0].visionRadius;
+  }
+
   function handleKeyDown(event) {
     const key = event.key.toLowerCase();
+    if (key === "r" && navigation.won) {
+      restartGame();
+      return;
+    }
     if (key === "w" || event.key === "ArrowUp") {
       keys.up = true;
       event.preventDefault();
@@ -362,11 +418,56 @@
     fog.visionRadius += (target.visionRadius - fog.visionRadius) * blend;
   }
 
+  function updateNavigation(deltaTime) {
+    if (navigation.messageTimer > 0) {
+      navigation.messageTimer = Math.max(0, navigation.messageTimer - deltaTime);
+      if (navigation.messageTimer === 0) navigation.message = "";
+    }
+
+    if (navigation.won) return;
+
+    const currentObj = ROUTE_OBJECTIVES[navigation.currentIndex];
+    if (!currentObj) return;
+
+    const targetLandmark = getLandmarkById(currentObj.id);
+    if (!targetLandmark) return;
+
+    const distToTarget = Math.hypot(player.x - targetLandmark.x, player.y - targetLandmark.y);
+    if (distToTarget < 58) {
+      targetLandmark.discovered = true;
+      navigation.completedIds.push(currentObj.id);
+      navigation.currentIndex += 1;
+
+      if (navigation.currentIndex >= ROUTE_OBJECTIVES.length) {
+        navigation.won = true;
+        navigation.message = "You escaped the Fog Forest!";
+        navigation.messageTimer = 0;
+      } else {
+        navigation.message = `Reached: ${targetLandmark.name}`;
+        navigation.messageTimer = 3.5;
+      }
+      return;
+    }
+
+    // Warn if player reaches the exit before completing earlier objectives
+    const exitLandmark = getLandmarkById("forest_lantern");
+    if (exitLandmark && currentObj.id !== "forest_lantern") {
+      const distToExit = Math.hypot(player.x - exitLandmark.x, player.y - exitLandmark.y);
+      if (distToExit < 56 && navigation.messageTimer === 0) {
+        navigation.message = "Complete the earlier route landmarks first.";
+        navigation.messageTimer = 3;
+      }
+    }
+  }
+
   function update(deltaTime) {
     const safeDelta = Math.min(deltaTime, 0.05);
     elapsedTime += safeDelta;
-    updatePlayer(safeDelta);
+    if (!navigation.won) {
+      updatePlayer(safeDelta);
+    }
     updateFog(safeDelta);
+    updateNavigation(safeDelta);
   }
 
   function drawGround() {
@@ -779,15 +880,17 @@
 
   function drawHUD() {
     const currentState = FOG_STATES[fog.stateIndex];
-    const discoveredCount = landmarks.filter((lm) => lm.discovered).length;
+    const completedCount = navigation.completedIds.length;
     const densityPct = Math.round(fog.density * 100);
+    const currentObj = ROUTE_OBJECTIVES[navigation.currentIndex];
+    const isDense = fog.density >= 0.72;
 
     // Readable HUD panel rendered ABOVE the fog layer
-    ctx.fillStyle = "rgba(8, 14, 12, 0.78)";
+    ctx.fillStyle = "rgba(8, 14, 12, 0.82)";
     ctx.strokeStyle = "#365448";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(14, 14, 218, 56, 6);
+    ctx.roundRect(14, 14, 300, 78, 6);
     ctx.fill();
     ctx.stroke();
 
@@ -796,7 +899,49 @@
     ctx.textAlign = "left";
     ctx.fillText(`Visibility: ${currentState.label} (${densityPct}% fog)`, 26, 36);
     ctx.fillStyle = "#9ec4b5";
-    ctx.fillText(`Landmarks: ${discoveredCount} / ${landmarks.length}`, 26, 56);
+    ctx.fillText(`Route Progress: ${completedCount} / ${ROUTE_OBJECTIVES.length}`, 26, 56);
+
+    // Short hint for the current objective only (hidden/faded in dense fog)
+    if (!navigation.won && currentObj) {
+      ctx.fillStyle = isDense ? "rgba(158, 196, 181, 0.5)" : "#d9c8a9";
+      ctx.font = "12px system-ui, sans-serif";
+      const hintText = isDense ? "Dense fog obscures your sense of direction..." : `Hint: ${currentObj.hint}`;
+      ctx.fillText(hintText, 26, 77);
+    }
+
+    // Brief status notification toast
+    if (navigation.message && !navigation.won) {
+      ctx.fillStyle = "rgba(14, 24, 20, 0.88)";
+      ctx.strokeStyle = "#6c9e8a";
+      ctx.beginPath();
+      ctx.roundRect(GAME_WIDTH / 2 - 165, 16, 330, 32, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#e6f2ec";
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(navigation.message, GAME_WIDTH / 2, 37);
+    }
+
+    // Escape win overlay
+    if (navigation.won) {
+      ctx.fillStyle = "rgba(6, 12, 10, 0.72)";
+      ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+      ctx.fillStyle = "#9ec4b5";
+      ctx.font = "34px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("You Escaped the Fog Forest", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
+
+      ctx.fillStyle = "#d8e6df";
+      ctx.font = "16px system-ui, sans-serif";
+      ctx.fillText(
+        `All ${ROUTE_OBJECTIVES.length} route landmarks completed. Press R to play again.`,
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2 + 18
+      );
+    }
   }
 
   function render() {
@@ -844,7 +989,7 @@
     window.addEventListener("keyup", handleKeyUp);
 
     if (statusEl) {
-      statusEl.textContent = "Phase 07: Dynamic fog active — visibility shifts over time.";
+      statusEl.textContent = "Phase 08: Follow the route hints to reach the exit lantern.";
     }
 
     if (animationFrameId) {
@@ -853,7 +998,7 @@
 
     lastTimestamp = 0;
     animationFrameId = window.requestAnimationFrame(gameLoop);
-    console.log("Fog Forest Phase 07 initialized.");
+    console.log("Fog Forest Phase 08 initialized.");
   }
 
   initGame();
