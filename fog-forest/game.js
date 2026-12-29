@@ -37,6 +37,9 @@
     { id: "dense", label: "Dense Fog", density: 0.82, visionRadius: 102 },
   ];
 
+  // Active Level 2 environmental switches (empty in Level 1)
+  const switches = [];
+
   // Dynamic fog state with smooth transitions
   const fog = {
     stateIndex: 0,
@@ -45,6 +48,7 @@
     density: FOG_STATES[0].density,
     visionRadius: FOG_STATES[0].visionRadius,
     transitionSpeed: 0.85,
+    boostTimer: 0, // Temporarily improves visibility when a switch is activated
   };
 
   // Ordered navigation route (start -> intermediate objectives -> exit)
@@ -354,6 +358,10 @@
       { id: "l2_oak", hint: "Cross east to the cursed oak in the hollow." },
       { id: "l2_lantern", hint: "Find the deepwood exit lantern to escape!" },
     ],
+    switches: [
+      { id: "sw_beacon_1", name: "North Brazier", x: 290, y: 195, radius: 12, activated: false },
+      { id: "sw_beacon_2", name: "South Brazier", x: 475, y: 445, radius: 12, activated: false },
+    ],
   };
 
   // Save Level 1 defaults so Replay Level 1 restores them cleanly
@@ -366,6 +374,7 @@
     obstacles: obstacles.map((o) => ({ ...o })),
     landmarks: landmarks.map((l) => ({ ...l })),
     routeObjectives: ROUTE_OBJECTIVES.map((r) => ({ ...r })),
+    switches: [],
   };
 
   function applyLevelConfig(cfg) {
@@ -378,6 +387,8 @@
     landmarks.push(...cfg.landmarks.map((l) => ({ ...l, discovered: false })));
     ROUTE_OBJECTIVES.length = 0;
     ROUTE_OBJECTIVES.push(...cfg.routeObjectives.map((r) => ({ ...r })));
+    switches.length = 0;
+    switches.push(...(cfg.switches || []).map((s) => ({ ...s, activated: false })));
 
     player.x = cfg.start.x;
     player.y = cfg.start.y;
@@ -407,6 +418,7 @@
 
     fog.stateIndex = 0;
     fog.stateTimer = 0;
+    fog.boostTimer = 0;
     fog.density = FOG_STATES[0].density;
     fog.visionRadius = FOG_STATES[0].visionRadius;
     hideCompletionOverlay();
@@ -420,8 +432,8 @@
     navigation.completedIds = [];
     navigation.won = false;
     navigation.levelCompletedLock = false;
-    navigation.message = "Level 2: Denser fog & longer trail. Watch your oil!";
-    navigation.messageTimer = 4;
+    navigation.message = "Level 2: Denser fog! Press E near braziers to clear the mist.";
+    navigation.messageTimer = 4.5;
 
     gameState.level = 2;
     gameState.timeRemaining = LEVEL2_CONFIG.timeLimit;
@@ -430,6 +442,7 @@
 
     fog.stateIndex = 1; // Start in Misty fog for Level 2
     fog.stateTimer = 0;
+    fog.boostTimer = 0;
     fog.density = FOG_STATES[1].density;
     fog.visionRadius = FOG_STATES[1].visionRadius;
     hideCompletionOverlay();
@@ -437,8 +450,31 @@
     console.log("Fog Forest Level 2 loaded.");
   }
 
+  function tryActivateSwitch() {
+    if (navigation.won || gameState.timeUp) return;
+
+    for (const sw of switches) {
+      if (sw.activated) continue;
+      const dist = Math.hypot(player.x - sw.x, player.y - sw.y);
+      if (dist < 56) {
+        sw.activated = true;
+        fog.boostTimer = 8;
+        fog.stateIndex = 0;
+        fog.stateTimer = 0;
+        gameState.score += 50;
+        navigation.message = `${sw.name} lit! Fog clearing temporarily (+50)`;
+        navigation.messageTimer = 3.5;
+        return;
+      }
+    }
+  }
+
   function handleKeyDown(event) {
     const key = event.key.toLowerCase();
+    if (key === "e") {
+      tryActivateSwitch();
+      return;
+    }
     if (key === "r" && (navigation.won || gameState.timeUp)) {
       restartGame();
       return;
@@ -582,6 +618,14 @@
   }
 
   function updateFog(deltaTime) {
+    if (fog.boostTimer > 0) {
+      fog.boostTimer = Math.max(0, fog.boostTimer - deltaTime);
+      const blend = Math.min(1, deltaTime * 2.2);
+      fog.density += (0.14 - fog.density) * blend;
+      fog.visionRadius += (280 - fog.visionRadius) * blend;
+      return;
+    }
+
     fog.stateTimer += deltaTime;
     if (fog.stateTimer >= fog.stateDuration) {
       fog.stateTimer = 0;
@@ -1055,11 +1099,67 @@
     }
   }
 
+  function drawSwitch(sw) {
+    const { x, y, activated } = sw;
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 6, 15, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pedestal base
+    ctx.fillStyle = "#2b3236";
+    ctx.fillRect(x - 8, y - 16, 16, 20);
+    ctx.fillStyle = "#3e484e";
+    ctx.fillRect(x - 11, y - 20, 22, 5);
+
+    if (activated) {
+      // Lit glowing flame
+      const pulse = 0.88 + Math.sin(elapsedTime * 7) * 0.12;
+      const glow = ctx.createRadialGradient(x, y - 26, 2, x, y - 26, 44 * pulse);
+      glow.addColorStop(0, "rgba(255, 190, 95, 0.55)");
+      glow.addColorStop(1, "rgba(255, 190, 95, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y - 26, 44 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffae42";
+      ctx.beginPath();
+      ctx.arc(x, y - 24, 7 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff0b3";
+      ctx.beginPath();
+      ctx.arc(x, y - 25, 3.5 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Unlit embers + interaction prompt when player is nearby
+      ctx.fillStyle = "#4f3a34";
+      ctx.beginPath();
+      ctx.arc(x, y - 21, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      const dist = Math.hypot(player.x - x, player.y - y);
+      if (dist < 56) {
+        ctx.fillStyle = "rgba(10, 18, 15, 0.88)";
+        ctx.beginPath();
+        ctx.roundRect(x - 42, y - 48, 84, 20, 4);
+        ctx.fill();
+        ctx.fillStyle = "#ffd68a";
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("[E] Activate", x, y - 34);
+      }
+    }
+  }
+
   function drawWorldEntities() {
-    // Depth-sort obstacles, landmarks, and player together by y position
+    // Depth-sort obstacles, landmarks, switches, and player together by y position
     const entities = [
       ...obstacles.map((obj) => ({ kind: obj.type, y: obj.y, data: obj })),
       ...landmarks.map((lm) => ({ kind: "landmark", y: lm.y, data: lm })),
+      ...switches.map((sw) => ({ kind: "switch", y: sw.y, data: sw })),
       { kind: "player", y: player.y, data: player },
     ];
     entities.sort((a, b) => a.y - b.y);
@@ -1071,6 +1171,8 @@
         drawRock(entity.data);
       } else if (entity.kind === "landmark") {
         drawLandmark(entity.data);
+      } else if (entity.kind === "switch") {
+        drawSwitch(entity.data);
       } else if (entity.kind === "player") {
         drawPlayer();
       }
