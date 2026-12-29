@@ -106,6 +106,7 @@
     root: null,
     title: null,
     summary: null,
+    level: null,
     landmarks: null,
     time: null,
     score: null,
@@ -283,17 +284,24 @@
 
   function showResultOverlay(isWin, reasonText) {
     if (!overlay.root) return;
-    overlay.title.textContent = isWin
-      ? `Level ${gameState.level} Complete!`
-      : `Level ${gameState.level} Failed`;
-    overlay.title.style.color = isWin ? "#9ec4b5" : "#d98c7a";
+    if (isWin) {
+      overlay.title.textContent =
+        gameState.level === 2 ? "Victory — You Escaped!" : "Level 1 Complete!";
+      overlay.title.style.color = "#9ec4b5";
+    } else {
+      overlay.title.textContent = "Game Over";
+      overlay.title.style.color = "#d98c7a";
+    }
     overlay.summary.textContent =
       reasonText ||
       (isWin
         ? gameState.level === 1
           ? "All Level 1 landmarks reached. Ready for deeper fog?"
-          : "You escaped the Deepwood Fog Forest!"
+          : "You survived the fog and escaped both levels of the forest!"
         : "Lost in the fog. Try again.");
+    if (overlay.level) {
+      overlay.level.textContent = `Level ${gameState.level}`;
+    }
     overlay.landmarks.textContent = `${navigation.completedIds.length} / ${ROUTE_OBJECTIVES.length}`;
     overlay.time.textContent = formatTime(gameState.timeRemaining);
     overlay.score.textContent = String(gameState.score);
@@ -302,8 +310,10 @@
     }
     if (overlay.replayBtn) {
       overlay.replayBtn.textContent = isWin
-        ? `Replay Level ${gameState.level}`
-        : `Retry Level ${gameState.level}`;
+        ? gameState.level === 2
+          ? "Play Again"
+          : "Replay Level 1"
+        : `Restart Level ${gameState.level}`;
     }
     overlay.root.classList.remove("hidden");
   }
@@ -785,9 +795,11 @@
   function update(deltaTime) {
     const safeDelta = Math.min(deltaTime, 0.05);
     elapsedTime += safeDelta;
-    if (!navigation.won && !gameState.timeUp) {
-      updatePlayer(safeDelta);
+    // Pause gameplay simulation whenever a win/loss end screen is active
+    if (navigation.won || gameState.timeUp) {
+      return;
     }
+    updatePlayer(safeDelta);
     updateFog(safeDelta);
     updateTimer(safeDelta);
     updateNavigation(safeDelta);
@@ -1365,6 +1377,7 @@
     overlay.root = document.getElementById("level-complete-overlay");
     overlay.title = document.getElementById("complete-title");
     overlay.summary = document.getElementById("complete-summary");
+    overlay.level = document.getElementById("final-level");
     overlay.landmarks = document.getElementById("final-landmarks");
     overlay.time = document.getElementById("final-time");
     overlay.score = document.getElementById("final-score");
