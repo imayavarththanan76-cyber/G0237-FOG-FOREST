@@ -71,6 +71,7 @@
     currentIndex: 0,
     completedIds: [],
     won: false,
+    levelCompletedLock: false,
     message: "",
     messageTimer: 0,
   };
@@ -93,6 +94,18 @@
     visibility: null,
     resource: null,
     hint: null,
+  };
+
+  // Level completion overlay elements
+  const overlay = {
+    root: null,
+    title: null,
+    summary: null,
+    landmarks: null,
+    time: null,
+    score: null,
+    continueBtn: null,
+    replayBtn: null,
   };
 
   // Atmospheric horror palette
@@ -257,6 +270,28 @@
     canvas.style.height = `${Math.floor(GAME_HEIGHT * scale)}px`;
   }
 
+  function hideCompletionOverlay() {
+    if (overlay.root) {
+      overlay.root.classList.add("hidden");
+    }
+  }
+
+  function showCompletionOverlay() {
+    if (!overlay.root) return;
+    overlay.title.textContent = `Level ${gameState.level} Complete!`;
+    overlay.summary.textContent =
+      gameState.level === 1
+        ? "All Level 1 landmarks reached. Ready for deeper fog?"
+        : "You completed Level 2!";
+    overlay.landmarks.textContent = `${navigation.completedIds.length} / ${ROUTE_OBJECTIVES.length}`;
+    overlay.time.textContent = formatTime(gameState.timeRemaining);
+    overlay.score.textContent = String(gameState.score);
+    if (overlay.continueBtn) {
+      overlay.continueBtn.style.display = gameState.level === 1 ? "inline-block" : "none";
+    }
+    overlay.root.classList.remove("hidden");
+  }
+
   function restartGame() {
     player.x = 90;
     player.y = 485;
@@ -272,6 +307,7 @@
     navigation.currentIndex = 0;
     navigation.completedIds = [];
     navigation.won = false;
+    navigation.levelCompletedLock = false;
     navigation.message = "";
     navigation.messageTimer = 0;
 
@@ -285,7 +321,41 @@
     fog.stateTimer = 0;
     fog.density = FOG_STATES[0].density;
     fog.visionRadius = FOG_STATES[0].visionRadius;
+    hideCompletionOverlay();
     updateHUD();
+  }
+
+  function startLevel2() {
+    player.x = 90;
+    player.y = 485;
+    player.facingX = 1;
+    player.facingY = 0;
+    player.isMoving = false;
+    player.walkPhase = 0;
+
+    for (const lm of landmarks) {
+      lm.discovered = false;
+    }
+
+    navigation.currentIndex = 0;
+    navigation.completedIds = [];
+    navigation.won = false;
+    navigation.levelCompletedLock = false;
+    navigation.message = "Level 2: Denser fog ahead. Lantern oil active.";
+    navigation.messageTimer = 4;
+
+    gameState.level = 2;
+    gameState.timeRemaining = 100;
+    gameState.timeUp = false;
+    gameState.resource = 100; // Enable reserved Level 2 oil indicator
+
+    fog.stateIndex = 1; // Start in Misty fog for Level 2
+    fog.stateTimer = 0;
+    fog.density = FOG_STATES[1].density;
+    fog.visionRadius = FOG_STATES[1].visionRadius;
+    hideCompletionOverlay();
+    updateHUD();
+    console.log("Fog Forest Level 2 loaded.");
   }
 
   function handleKeyDown(event) {
@@ -451,7 +521,7 @@
       if (navigation.messageTimer === 0) navigation.message = "";
     }
 
-    if (navigation.won) return;
+    if (navigation.won || navigation.levelCompletedLock) return;
 
     const currentObj = ROUTE_OBJECTIVES[navigation.currentIndex];
     if (!currentObj) return;
@@ -467,10 +537,15 @@
       gameState.score += 100;
 
       if (navigation.currentIndex >= ROUTE_OBJECTIVES.length) {
+        // Guard against duplicate completion from repeated collision/input events
+        navigation.levelCompletedLock = true;
         navigation.won = true;
-        gameState.score += Math.floor(gameState.timeRemaining) * 5;
-        navigation.message = "You escaped the Fog Forest!";
+        const timeBonus = Math.floor(gameState.timeRemaining) * 5;
+        gameState.score += timeBonus;
+        navigation.message = "";
         navigation.messageTimer = 0;
+        updateHUD();
+        showCompletionOverlay();
       } else {
         navigation.message = `Reached: ${targetLandmark.name} (+100)`;
         navigation.messageTimer = 3.5;
@@ -984,18 +1059,14 @@
       ctx.fillText(navigation.message, GAME_WIDTH / 2, 37);
     }
 
-    if (navigation.won || gameState.timeUp) {
+    if (gameState.timeUp) {
       ctx.fillStyle = "rgba(6, 12, 10, 0.75)";
       ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-      ctx.fillStyle = navigation.won ? "#9ec4b5" : "#d98c7a";
+      ctx.fillStyle = "#d98c7a";
       ctx.font = "34px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(
-        navigation.won ? "You Escaped the Fog Forest" : "Lost in the Fog",
-        GAME_WIDTH / 2,
-        GAME_HEIGHT / 2 - 22
-      );
+      ctx.fillText("Lost in the Fog", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 22);
 
       ctx.fillStyle = "#d8e6df";
       ctx.font = "16px system-ui, sans-serif";
@@ -1060,6 +1131,22 @@
     hud.resource = document.getElementById("hud-resource");
     hud.hint = document.getElementById("hud-hint");
 
+    overlay.root = document.getElementById("level-complete-overlay");
+    overlay.title = document.getElementById("complete-title");
+    overlay.summary = document.getElementById("complete-summary");
+    overlay.landmarks = document.getElementById("final-landmarks");
+    overlay.time = document.getElementById("final-time");
+    overlay.score = document.getElementById("final-score");
+    overlay.continueBtn = document.getElementById("continue-btn");
+    overlay.replayBtn = document.getElementById("replay-btn");
+
+    if (overlay.continueBtn) {
+      overlay.continueBtn.addEventListener("click", startLevel2);
+    }
+    if (overlay.replayBtn) {
+      overlay.replayBtn.addEventListener("click", startLevel1);
+    }
+
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas);
     window.addEventListener("keydown", handleKeyDown);
@@ -1068,7 +1155,7 @@
     startLevel1();
 
     if (statusEl) {
-      statusEl.textContent = "Phase 10: Level 1 ready — WASD / Arrows to move, R to restart.";
+      statusEl.textContent = "Phase 11: Complete all landmarks, then reach the exit to advance to Level 2.";
     }
 
     if (animationFrameId) {

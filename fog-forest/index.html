@@ -17,7 +17,24 @@
       <div class="hud-item hud-reserved"><span class="hud-label">Oil (Lvl 2)</span><strong id="hud-resource">--</strong></div>
     </header>
     <div id="hud-hint">Hint: Follow the path to the weathered signpost.</div>
-    <canvas id="game-canvas" width="800" height="600"></canvas>
+    <div id="canvas-wrapper">
+      <canvas id="game-canvas" width="800" height="600"></canvas>
+      <div id="level-complete-overlay" class="overlay hidden" role="dialog" aria-labelledby="complete-title">
+        <div class="overlay-card">
+          <h2 id="complete-title">Level 1 Complete!</h2>
+          <p id="complete-summary">You escaped the Fog Forest.</p>
+          <div class="score-breakdown">
+            <div><span>Landmarks</span><strong id="final-landmarks">0 / 4</strong></div>
+            <div><span>Time Remaining</span><strong id="final-time">00:00</strong></div>
+            <div><span>Final Score</span><strong id="final-score">0</strong></div>
+          </div>
+          <div class="overlay-actions">
+            <button id="continue-btn" type="button">Continue to Level 2</button>
+            <button id="replay-btn" type="button" class="secondary">Replay Level 1</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <p id="status">Loading...</p>
   </main>
   <script src="game.js"></script>

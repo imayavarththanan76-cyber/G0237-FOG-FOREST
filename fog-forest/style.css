@@ -80,6 +80,15 @@ body {
   letter-spacing: 0.02em;
 }
 
+#canvas-wrapper {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  max-width: 100%;
+  max-height: calc(100vh - 150px);
+}
+
 #game-canvas {
   display: block;
   background-color: #16241f;
@@ -88,6 +97,99 @@ body {
   max-width: 100%;
   max-height: calc(100vh - 150px);
   aspect-ratio: 4 / 3;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: rgba(6, 12, 10, 0.78);
+  border-radius: 4px;
+  padding: 16px;
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.overlay-card {
+  width: 100%;
+  max-width: 380px;
+  background-color: #0e1a16;
+  border: 2px solid #3c6152;
+  border-radius: 8px;
+  padding: 24px;
+  text-align: center;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+.overlay-card h2 {
+  font-size: 1.5rem;
+  color: #9ec4b5;
+  margin-bottom: 6px;
+}
+
+.overlay-card p {
+  font-size: 0.92rem;
+  color: #cde0d8;
+  margin-bottom: 16px;
+}
+
+.score-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 12px;
+  background-color: #09120f;
+  border: 1px solid #264036;
+  border-radius: 6px;
+}
+
+.score-breakdown div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
+  color: #8fb3a4;
+}
+
+.score-breakdown strong {
+  color: #e6f2ec;
+  font-variant-numeric: tabular-nums;
+}
+
+.overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.overlay-actions button {
+  padding: 9px 16px;
+  border: none;
+  border-radius: 5px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  background-color: #3d7560;
+  color: #eef7f3;
+}
+
+.overlay-actions button:hover {
+  background-color: #4c8c74;
+}
+
+.overlay-actions button.secondary {
+  background-color: #20332c;
+  color: #b7cfc5;
+  border: 1px solid #355448;
+}
+
+.overlay-actions button.secondary:hover {
+  background-color: #2a433a;
 }
 
 #status {
