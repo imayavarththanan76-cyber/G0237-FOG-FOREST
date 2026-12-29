@@ -29,6 +29,24 @@
     right: false,
   };
 
+  // Visibility states from clearer conditions to dense fog
+  const FOG_STATES = [
+    { id: "clear", label: "Clear", density: 0.24, visionRadius: 250 },
+    { id: "misty", label: "Misty", density: 0.46, visionRadius: 185 },
+    { id: "foggy", label: "Foggy", density: 0.66, visionRadius: 138 },
+    { id: "dense", label: "Dense Fog", density: 0.82, visionRadius: 102 },
+  ];
+
+  // Dynamic fog state with smooth transitions
+  const fog = {
+    stateIndex: 0,
+    stateTimer: 0,
+    stateDuration: 9,
+    density: FOG_STATES[0].density,
+    visionRadius: FOG_STATES[0].visionRadius,
+    transitionSpeed: 0.85,
+  };
+
   // Atmospheric horror palette
   const PALETTE = {
     groundBase: "#0b120f",
@@ -331,10 +349,24 @@
     }
   }
 
+  function updateFog(deltaTime) {
+    fog.stateTimer += deltaTime;
+    if (fog.stateTimer >= fog.stateDuration) {
+      fog.stateTimer = 0;
+      fog.stateIndex = (fog.stateIndex + 1) % FOG_STATES.length;
+    }
+
+    const target = FOG_STATES[fog.stateIndex];
+    const blend = Math.min(1, deltaTime * fog.transitionSpeed);
+    fog.density += (target.density - fog.density) * blend;
+    fog.visionRadius += (target.visionRadius - fog.visionRadius) * blend;
+  }
+
   function update(deltaTime) {
     const safeDelta = Math.min(deltaTime, 0.05);
     elapsedTime += safeDelta;
     updatePlayer(safeDelta);
+    updateFog(safeDelta);
   }
 
   function drawGround() {
@@ -702,28 +734,69 @@
   }
 
   function drawFogOverlay() {
+    // Drifting ambient mist layers
     const offset1 = ((elapsedTime * 16) % (GAME_WIDTH + 400)) - 200;
     const offset2 = ((elapsedTime * 9) % (GAME_WIDTH + 500)) - 250;
+    const driftAlpha = 0.04 + fog.density * 0.14;
 
-    ctx.fillStyle = PALETTE.fog;
+    ctx.fillStyle = `rgba(148, 174, 164, ${driftAlpha.toFixed(3)})`;
     ctx.beginPath();
-    ctx.ellipse(offset1, 210, 260, 55, 0, 0, Math.PI * 2);
-    ctx.ellipse(offset2 + 220, 410, 300, 65, 0, 0, Math.PI * 2);
+    ctx.ellipse(offset1, 210, 280, 62, 0, 0, Math.PI * 2);
+    ctx.ellipse(offset2 + 220, 410, 320, 72, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Radial visibility fog centered on the player (nearby area stays readable)
+    const innerRadius = Math.max(36, fog.visionRadius * 0.35);
+    const outerRadius = Math.max(120, fog.visionRadius * 1.45);
+    const fogGradient = ctx.createRadialGradient(
+      player.x,
+      player.y - 10,
+      innerRadius,
+      player.x,
+      player.y - 10,
+      outerRadius
+    );
+    fogGradient.addColorStop(0, "rgba(18, 28, 24, 0)");
+    fogGradient.addColorStop(0.55, `rgba(22, 34, 30, ${(fog.density * 0.55).toFixed(3)})`);
+    fogGradient.addColorStop(1, `rgba(16, 26, 23, ${fog.density.toFixed(3)})`);
+    ctx.fillStyle = fogGradient;
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
     // Subtle dark vignette around screen edges
     const vignette = ctx.createRadialGradient(
       GAME_WIDTH / 2,
       GAME_HEIGHT / 2,
-      180,
+      200,
       GAME_WIDTH / 2,
       GAME_HEIGHT / 2,
-      500
+      520
     );
     vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
-    vignette.addColorStop(1, "rgba(4, 8, 6, 0.62)");
+    vignette.addColorStop(1, "rgba(4, 8, 6, 0.58)");
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  }
+
+  function drawHUD() {
+    const currentState = FOG_STATES[fog.stateIndex];
+    const discoveredCount = landmarks.filter((lm) => lm.discovered).length;
+    const densityPct = Math.round(fog.density * 100);
+
+    // Readable HUD panel rendered ABOVE the fog layer
+    ctx.fillStyle = "rgba(8, 14, 12, 0.78)";
+    ctx.strokeStyle = "#365448";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(14, 14, 218, 56, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#dceae3";
+    ctx.font = "13px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`Visibility: ${currentState.label} (${densityPct}% fog)`, 26, 36);
+    ctx.fillStyle = "#9ec4b5";
+    ctx.fillText(`Landmarks: ${discoveredCount} / ${landmarks.length}`, 26, 56);
   }
 
   function render() {
@@ -734,6 +807,7 @@
     drawGroundDecorations();
     drawWorldEntities();
     drawFogOverlay();
+    drawHUD();
   }
 
   function gameLoop(timestamp) {
@@ -770,7 +844,7 @@
     window.addEventListener("keyup", handleKeyUp);
 
     if (statusEl) {
-      statusEl.textContent = "Phase 06: Landmarks placed along the route — explore with WASD / Arrows.";
+      statusEl.textContent = "Phase 07: Dynamic fog active — visibility shifts over time.";
     }
 
     if (animationFrameId) {
@@ -779,7 +853,7 @@
 
     lastTimestamp = 0;
     animationFrameId = window.requestAnimationFrame(gameLoop);
-    console.log("Fog Forest Phase 06 initialized. Landmarks:", landmarks.map((l) => l.id));
+    console.log("Fog Forest Phase 07 initialized.");
   }
 
   initGame();
